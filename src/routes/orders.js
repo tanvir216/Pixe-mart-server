@@ -28,17 +28,12 @@ function shapePayment(p) {
   return { ...p, _id: String(p._id), orderId: String(p.orderId), buyerId: String(p.buyerId) };
 }
 
-/**
- * Mark an order paid after Stripe verification. Idempotent: safe to call
- * from both the success-page verification and the Stripe webhook.
- * Orders are NEVER marked paid without gateway verification.
- */
+
 async function markOrderPaid(order, session) {
   const transactionId =
     (typeof session.payment_intent === "string" && session.payment_intent) || session.id;
 
-  // Atomic claim: only ONE caller (success page or webhook) can flip the order
-  // to "paid", so totalSales and payments are never counted twice.
+
   const claimed = await collections.orders().findOneAndUpdate(
     { ...idFilter(order._id), status: { $ne: "paid" } },
     {
@@ -77,7 +72,7 @@ async function markOrderPaid(order, session) {
     });
   }
 
-  // Popularity metric for Trending / Best Selling.
+
   await Promise.all(
     order.items.map((item) =>
       collections
@@ -89,7 +84,7 @@ async function markOrderPaid(order, session) {
   return collections.orders().findOne(idFilter(order._id));
 }
 
-// Record a failed / cancelled gateway attempt so admins can audit it.
+
 async function recordUnsuccessfulPayment(order, session, status) {
   const transactionId = session.id;
   const exists = await collections.payments().findOne({ transactionId });
@@ -115,8 +110,7 @@ async function recordUnsuccessfulPayment(order, session, status) {
   });
 }
 
-// Buyer: create order from cart product IDs and start Stripe Checkout.
-// Prices are always read from the database, never trusted from the client.
+
 router.post("/checkout", verifyToken, async (req, res, next) => {
   try {
     const productIds = Array.isArray(req.body.productIds)
@@ -144,7 +138,7 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
       products.push(product);
     }
 
-    // Already-owned products cannot be bought twice.
+    
     const owned = await collections.orders().findOne({
       buyerId: req.user.id,
       status: "paid",
@@ -219,7 +213,7 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
   }
 });
 
-// Buyer returns from Stripe: verify the session with Stripe, then mark paid.
+
 router.post("/verify-payment", verifyToken, async (req, res, next) => {
   try {
     const sessionId = String(req.body.sessionId || "");
@@ -253,7 +247,7 @@ router.post("/verify-payment", verifyToken, async (req, res, next) => {
   }
 });
 
-// Stripe webhook (raw body is mounted in app.js before the JSON parser).
+
 async function stripeWebhook(req, res) {
   const stripe = getStripe();
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -280,7 +274,7 @@ async function stripeWebhook(req, res) {
   }
 }
 
-// Buyer: cancelled Stripe checkout -> mark the still-unpaid order as cancelled.
+
 router.post("/:id/cancel", verifyToken, async (req, res, next) => {
   try {
     const order = await collections.orders().findOne(idFilter(req.params.id));
@@ -300,7 +294,7 @@ router.post("/:id/cancel", verifyToken, async (req, res, next) => {
   }
 });
 
-// Buyer: my purchases.
+
 router.get("/mine", verifyToken, async (req, res, next) => {
   try {
     const { page, limit, skip } = pagination(req, 10);
@@ -315,7 +309,7 @@ router.get("/mine", verifyToken, async (req, res, next) => {
   }
 });
 
-// Admin: all orders, search by Order ID / buyer email, filter by status.
+
 router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const { page, limit, skip } = pagination(req);
@@ -353,7 +347,7 @@ router.get("/:id", verifyToken, async (req, res, next) => {
   }
 });
 
-// Secure download: only a buyer with a paid order gets the private file key.
+
 router.get("/:id/download/:productId", verifyToken, async (req, res, next) => {
   try {
     const order = await collections.orders().findOne(idFilter(req.params.id));
@@ -398,7 +392,7 @@ router.get("/:id/download/:productId", verifyToken, async (req, res, next) => {
   }
 });
 
-// Admin: payment management.
+
 paymentsRouter.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const { page, limit, skip } = pagination(req);
