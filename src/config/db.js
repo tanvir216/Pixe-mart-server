@@ -21,9 +21,7 @@ function getDB() {
   return db;
 }
 
-// Six domain collections (+ Better Auth's own user/session/account/verification).
-// Wishlist lives as an embedded array on the user document, so the
-// six-collection design stays unchanged.
+
 const collections = {
   users: () => getDB().collection("user"),
   sessions: () => getDB().collection("session"),
