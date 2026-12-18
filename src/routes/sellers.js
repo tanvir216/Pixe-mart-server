@@ -9,7 +9,7 @@ function shapeApplication(app) {
   return app ? { ...app, _id: String(app._id), userId: String(app.userId) } : null;
 }
 
-// Buyer: submit (or re-submit after rejection) a seller application.
+
 router.post("/apply", verifyToken, async (req, res, next) => {
   try {
     if (req.user.role === "seller") throw new ApiError(400, "You are already a seller.");
@@ -59,7 +59,7 @@ router.post("/apply", verifyToken, async (req, res, next) => {
   }
 });
 
-// Buyer: check own application status.
+
 router.get("/my-application", verifyToken, async (req, res, next) => {
   try {
     const application = await collections
@@ -71,7 +71,7 @@ router.get("/my-application", verifyToken, async (req, res, next) => {
   }
 });
 
-// Admin: list applications.
+
 router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const filter = {};
@@ -87,7 +87,7 @@ router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   }
 });
 
-// Admin: approve -> role automatically becomes Seller.
+
 router.patch("/admin/:id/approve", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const application = await collections
