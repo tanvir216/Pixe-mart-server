@@ -3,7 +3,7 @@ const { collections } = require("../config/db");
 const { verifyToken, verifyAdmin, verifySeller } = require("../middleware/auth");
 
 const router = express.Router();
-const COMMISSION_RATE = 0.1; // platform keeps 10%, seller earns 90%
+const COMMISSION_RATE = 0.1; 
 
 function lastSixMonths() {
   const months = [];
@@ -74,7 +74,7 @@ router.get("/buyer", verifyToken, async (req, res, next) => {
   }
 });
 
-// ---------------- Seller overview / sales / earnings ----------------
+
 async function sellerSalesItems(sellerId) {
   const orders = await collections
     .orders()
@@ -267,7 +267,7 @@ router.get("/admin", verifyToken, verifyAdmin, async (req, res, next) => {
       .sellerApplications()
       .countDocuments({ status: "pending" });
 
-    // Monthly revenue + registrations (aggregation pipeline).
+  
     const months = lastSixMonths();
     const monthlyOrders = await collections
       .orders()
