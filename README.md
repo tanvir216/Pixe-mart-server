@@ -2,8 +2,10 @@
 
 Express + MongoDB API for PixelMart, a multi-vendor digital product marketplace. It powers product discovery, role-based dashboards, Stripe payments, secure downloads and AI product recommendations for the Next.js client in the separate `pixelmart-client` repository.
 
-- **Live API URL:** _add your deployed server URL here_
-- **Client repository:** _add your client GitHub URL here_
+- **Live API URL:** https://pixe-mart-server.vercel.app/
+- **Health check:** https://pixe-mart-server.vercel.app/api/health
+- **Live client:** https://pixel-mart-client-rho.vercel.app/
+- **Client repository:** https://github.com/tanvir216/Pixel-Mart-client
 
 ## Key Features
 
@@ -15,8 +17,7 @@ Express + MongoDB API for PixelMart, a multi-vendor digital product marketplace.
 - Secure downloads: the private product file key is never exposed publicly and is released only to buyers with a paid order
 - Seller sales/earnings with 10% platform commission / 90% seller earnings
 - Admin moderation: users (role change, block/unblock), seller applications, products (approve/reject with reason/archive/delete), orders, payments, reviews
-- AI product recommendations through an OpenAI-compatible API, with graceful fallback ranking
-- Atomic payment confirmation (success page + webhook can never double-count a sale); failed payments are logged for admin auditing
+- AI product recommendations through Groq's OpenAI-compatible API (`AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` env), with graceful fallback ranking
 - MongoDB aggregation pipelines for all dashboard statistics and charts, plus indexes on frequently queried fields
 
 ## Collections
@@ -56,4 +57,4 @@ Health check: `GET /api/health`
 
 ## Deploy
 
-Deploy on Render/Railway (`npm start`) or Vercel (included `api/index.js` + `vercel.json`). Set all environment variables, with `CLIENT_URL` set to the deployed client origin so CORS and JWKS verification work in production. In Stripe, add a webhook endpoint pointing to `<server-url>/api/orders/webhook` for `checkout.session.completed` (optional — the success page also verifies payment).
+Deploy on Render/Railway/Vercel (Node). Set all environment variables, with `CLIENT_URL` set to the deployed client origin so CORS and JWKS verification work in production. In Stripe, add a webhook endpoint pointing to `<server-url>/api/orders/webhook` for `checkout.session.completed` (optional — the success page also verifies payment).
