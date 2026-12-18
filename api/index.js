@@ -1,4 +1,3 @@
-// Vercel serverless entry. Locally / on Render use `npm start` (src/server.js).
 const app = require("../src/app");
 const { connectDB, ensureIndexes } = require("../src/config/db");
 
@@ -14,7 +13,12 @@ module.exports = async (req, res) => {
     ready = null;
     res.statusCode = 500;
     res.setHeader("Content-Type", "application/json");
-    return res.end(JSON.stringify({ success: false, message: `Database error: ${err.message}` }));
+    return res.end(
+      JSON.stringify({
+        success: false,
+        message: `Database error: ${err.message}`,
+      }),
+    );
   }
   return app(req, res);
 };
