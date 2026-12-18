@@ -25,14 +25,18 @@ function shapeOrder(order) {
 }
 
 function shapePayment(p) {
-  return { ...p, _id: String(p._id), orderId: String(p.orderId), buyerId: String(p.buyerId) };
+  return {
+    ...p,
+    _id: String(p._id),
+    orderId: String(p.orderId),
+    buyerId: String(p.buyerId),
+  };
 }
-
 
 async function markOrderPaid(order, session) {
   const transactionId =
-    (typeof session.payment_intent === "string" && session.payment_intent) || session.id;
-
+    (typeof session.payment_intent === "string" && session.payment_intent) ||
+    session.id;
 
   const claimed = await collections.orders().findOneAndUpdate(
     { ...idFilter(order._id), status: { $ne: "paid" } },
@@ -45,11 +49,13 @@ async function markOrderPaid(order, session) {
         updatedAt: new Date(),
       },
     },
-    { returnDocument: "after" }
+    { returnDocument: "after" },
   );
   if (!claimed) return collections.orders().findOne(idFilter(order._id));
 
-  const existingPayment = await collections.payments().findOne({ transactionId });
+  const existingPayment = await collections
+    .payments()
+    .findOne({ transactionId });
   if (!existingPayment) {
     await collections.payments().insertOne({
       orderId: String(order._id),
@@ -72,18 +78,16 @@ async function markOrderPaid(order, session) {
     });
   }
 
-
   await Promise.all(
     order.items.map((item) =>
       collections
         .products()
-        .updateOne(idFilter(item.productId), { $inc: { totalSales: 1 } })
-    )
+        .updateOne(idFilter(item.productId), { $inc: { totalSales: 1 } }),
+    ),
   );
 
   return collections.orders().findOne(idFilter(order._id));
 }
-
 
 async function recordUnsuccessfulPayment(order, session, status) {
   const transactionId = session.id;
@@ -110,7 +114,6 @@ async function recordUnsuccessfulPayment(order, session, status) {
   });
 }
 
-
 router.post("/checkout", verifyToken, async (req, res, next) => {
   try {
     const productIds = Array.isArray(req.body.productIds)
@@ -122,7 +125,7 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
     if (!stripe) {
       throw new ApiError(
         503,
-        "Payment gateway is not configured yet. Add STRIPE_SECRET_KEY to the server .env file."
+        "Payment gateway is not configured yet. Add STRIPE_SECRET_KEY to the server .env file.",
       );
     }
 
@@ -130,7 +133,10 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
     for (const id of productIds) {
       const product = await collections.products().findOne(idFilter(id));
       if (!product || product.status !== "approved") {
-        throw new ApiError(400, "One of the products in your cart is no longer available.");
+        throw new ApiError(
+          400,
+          "One of the products in your cart is no longer available.",
+        );
       }
       if (String(product.sellerId) === req.user.id) {
         throw new ApiError(400, "You cannot purchase your own product.");
@@ -138,7 +144,6 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
       products.push(product);
     }
 
-    
     const owned = await collections.orders().findOne({
       buyerId: req.user.id,
       status: "paid",
@@ -147,7 +152,11 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
     if (owned) {
       const ownedIds = owned.items.map((i) => String(i.productId));
       const dup = products.find((p) => ownedIds.includes(String(p._id)));
-      if (dup) throw new ApiError(400, `You already own "${dup.name}". Find it in My Purchases.`);
+      if (dup)
+        throw new ApiError(
+          400,
+          `You already own "${dup.name}". Find it in My Purchases.`,
+        );
     }
 
     const items = products.map((p) => ({
@@ -195,7 +204,10 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
         price_data: {
           currency: "usd",
           unit_amount: Math.round(item.price * 100),
-          product_data: { name: item.name, images: item.thumbnail ? [item.thumbnail] : [] },
+          product_data: {
+            name: item.name,
+            images: item.thumbnail ? [item.thumbnail] : [],
+          },
         },
       })),
       metadata: { orderId, buyerId: req.user.id },
@@ -213,7 +225,6 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
   }
 });
 
-
 router.post("/verify-payment", verifyToken, async (req, res, next) => {
   try {
     const sessionId = String(req.body.sessionId || "");
@@ -223,7 +234,11 @@ router.post("/verify-payment", verifyToken, async (req, res, next) => {
 
     const session = await stripe.checkout.sessions.retrieve(sessionId);
     const orderId = session.metadata?.orderId;
-    if (!orderId) throw new ApiError(400, "This payment session is not linked to an order.");
+    if (!orderId)
+      throw new ApiError(
+        400,
+        "This payment session is not linked to an order.",
+      );
     const order = await collections.orders().findOne(idFilter(orderId));
     if (!order) throw new ApiError(404, "Order not found.");
     if (String(order.buyerId) !== req.user.id && req.user.role !== "admin") {
@@ -233,7 +248,11 @@ router.post("/verify-payment", verifyToken, async (req, res, next) => {
     if (session.payment_status !== "paid") {
       if (order.status !== "paid") {
         await collections.orders().updateOne(idFilter(orderId), {
-          $set: { status: "failed", paymentStatus: session.payment_status, updatedAt: new Date() },
+          $set: {
+            status: "failed",
+            paymentStatus: session.payment_status,
+            updatedAt: new Date(),
+          },
         });
         await recordUnsuccessfulPayment(order, session, "failed");
       }
@@ -241,12 +260,15 @@ router.post("/verify-payment", verifyToken, async (req, res, next) => {
     }
 
     const paidOrder = await markOrderPaid(order, session);
-    res.json({ success: true, message: "Payment verified.", data: shapeOrder(paidOrder) });
+    res.json({
+      success: true,
+      message: "Payment verified.",
+      data: shapeOrder(paidOrder),
+    });
   } catch (err) {
     next(err);
   }
 });
-
 
 async function stripeWebhook(req, res) {
   const stripe = getStripe();
@@ -254,7 +276,11 @@ async function stripeWebhook(req, res) {
   if (!stripe || !secret) return res.status(503).json({ received: false });
   let event;
   try {
-    event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"], secret);
+    event = stripe.webhooks.constructEvent(
+      req.body,
+      req.headers["stripe-signature"],
+      secret,
+    );
   } catch (err) {
     return res.status(400).send(`Webhook signature error: ${err.message}`);
   }
@@ -274,7 +300,6 @@ async function stripeWebhook(req, res) {
   }
 }
 
-
 router.post("/:id/cancel", verifyToken, async (req, res, next) => {
   try {
     const order = await collections.orders().findOne(idFilter(req.params.id));
@@ -283,10 +308,18 @@ router.post("/:id/cancel", verifyToken, async (req, res, next) => {
       throw new ApiError(403, "This order does not belong to you.");
     }
     if (order.status === "pending") {
-      await collections.orders().updateOne(
-        { ...idFilter(order._id), status: "pending" },
-        { $set: { status: "cancelled", paymentStatus: "unpaid", updatedAt: new Date() } }
-      );
+      await collections
+        .orders()
+        .updateOne(
+          { ...idFilter(order._id), status: "pending" },
+          {
+            $set: {
+              status: "cancelled",
+              paymentStatus: "unpaid",
+              updatedAt: new Date(),
+            },
+          },
+        );
     }
     res.json({ success: true, message: "Order cancelled." });
   } catch (err) {
@@ -294,39 +327,62 @@ router.post("/:id/cancel", verifyToken, async (req, res, next) => {
   }
 });
 
-
 router.get("/mine", verifyToken, async (req, res, next) => {
   try {
     const { page, limit, skip } = pagination(req, 10);
     const filter = { buyerId: req.user.id };
     const [data, total] = await Promise.all([
-      collections.orders().find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      collections
+        .orders()
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .toArray(),
       collections.orders().countDocuments(filter),
     ]);
-    res.json({ success: true, data: data.map(shapeOrder), meta: pageMeta(total, page, limit) });
+    res.json({
+      success: true,
+      data: data.map(shapeOrder),
+      meta: pageMeta(total, page, limit),
+    });
   } catch (err) {
     next(err);
   }
 });
 
-
 router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const { page, limit, skip } = pagination(req);
     const filter = {};
-    if (req.query.status && req.query.status !== "all") filter.status = req.query.status;
+    if (req.query.status && req.query.status !== "all")
+      filter.status = req.query.status;
     if (req.query.q) {
       const rx = new RegExp(escapeRegex(req.query.q.trim()), "i");
-      filter.$or = [{ buyerEmail: rx }, { buyerName: rx }, { transactionId: rx }];
+      filter.$or = [
+        { buyerEmail: rx },
+        { buyerName: rx },
+        { transactionId: rx },
+      ];
       const { toObjectId } = require("../utils/helpers");
       const oid = toObjectId(req.query.q.trim());
       if (oid) filter.$or.push({ _id: oid });
     }
     const [data, total] = await Promise.all([
-      collections.orders().find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+      collections
+        .orders()
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .toArray(),
       collections.orders().countDocuments(filter),
     ]);
-    res.json({ success: true, data: data.map(shapeOrder), meta: pageMeta(total, page, limit) });
+    res.json({
+      success: true,
+      data: data.map(shapeOrder),
+      meta: pageMeta(total, page, limit),
+    });
   } catch (err) {
     next(err);
   }
@@ -337,7 +393,9 @@ router.get("/:id", verifyToken, async (req, res, next) => {
     const order = await collections.orders().findOne(idFilter(req.params.id));
     if (!order) throw new ApiError(404, "Order not found.");
     const isBuyer = String(order.buyerId) === req.user.id;
-    const isSellerInOrder = order.items.some((i) => String(i.sellerId) === req.user.id);
+    const isSellerInOrder = order.items.some(
+      (i) => String(i.sellerId) === req.user.id,
+    );
     if (!isBuyer && !isSellerInOrder && req.user.role !== "admin") {
       throw new ApiError(403, "You do not have access to this order.");
     }
@@ -347,22 +405,33 @@ router.get("/:id", verifyToken, async (req, res, next) => {
   }
 });
 
-
 router.get("/:id/download/:productId", verifyToken, async (req, res, next) => {
   try {
     const order = await collections.orders().findOne(idFilter(req.params.id));
     if (!order) throw new ApiError(404, "Order not found.");
     if (String(order.buyerId) !== req.user.id) {
-      throw new ApiError(403, "You can only download products from your own orders.");
+      throw new ApiError(
+        403,
+        "You can only download products from your own orders.",
+      );
     }
-    if (order.status !== "paid") throw new ApiError(403, "This order has not been paid yet.");
-    const item = order.items.find((i) => String(i.productId) === String(req.params.productId));
-    if (!item) throw new ApiError(404, "This product is not part of the order.");
-    const product = await collections.products().findOne(idFilter(req.params.productId));
-    if (!product) throw new ApiError(404, "Product file is no longer available.");
+    if (order.status !== "paid")
+      throw new ApiError(403, "This order has not been paid yet.");
+    const item = order.items.find(
+      (i) => String(i.productId) === String(req.params.productId),
+    );
+    if (!item)
+      throw new ApiError(404, "This product is not part of the order.");
+    const product = await collections
+      .products()
+      .findOne(idFilter(req.params.productId));
+    if (!product)
+      throw new ApiError(404, "Product file is no longer available.");
 
     const downloads = Array.isArray(order.downloads) ? order.downloads : [];
-    const existing = downloads.find((d) => String(d.productId) === String(req.params.productId));
+    const existing = downloads.find(
+      (d) => String(d.productId) === String(req.params.productId),
+    );
     if (existing) {
       existing.count = (existing.count || 0) + 1;
       existing.lastAccessedAt = new Date();
@@ -374,7 +443,9 @@ router.get("/:id/download/:productId", verifyToken, async (req, res, next) => {
         lastAccessedAt: new Date(),
       });
     }
-    await collections.orders().updateOne(idFilter(order._id), { $set: { downloads } });
+    await collections
+      .orders()
+      .updateOne(idFilter(order._id), { $set: { downloads } });
 
     const isUrl = /^https?:\/\//i.test(product.fileKey);
     res.json({
@@ -392,24 +463,43 @@ router.get("/:id/download/:productId", verifyToken, async (req, res, next) => {
   }
 });
 
-
-paymentsRouter.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
-  try {
-    const { page, limit, skip } = pagination(req);
-    const filter = {};
-    if (req.query.status && req.query.status !== "all") filter.status = req.query.status;
-    if (req.query.q) {
-      const rx = new RegExp(escapeRegex(req.query.q.trim()), "i");
-      filter.$or = [{ transactionId: rx }, { buyerEmail: rx }, { stripeSessionId: rx }];
+paymentsRouter.get(
+  "/admin/all",
+  verifyToken,
+  verifyAdmin,
+  async (req, res, next) => {
+    try {
+      const { page, limit, skip } = pagination(req);
+      const filter = {};
+      if (req.query.status && req.query.status !== "all")
+        filter.status = req.query.status;
+      if (req.query.q) {
+        const rx = new RegExp(escapeRegex(req.query.q.trim()), "i");
+        filter.$or = [
+          { transactionId: rx },
+          { buyerEmail: rx },
+          { stripeSessionId: rx },
+        ];
+      }
+      const [data, total] = await Promise.all([
+        collections
+          .payments()
+          .find(filter)
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .toArray(),
+        collections.payments().countDocuments(filter),
+      ]);
+      res.json({
+        success: true,
+        data: data.map(shapePayment),
+        meta: pageMeta(total, page, limit),
+      });
+    } catch (err) {
+      next(err);
     }
-    const [data, total] = await Promise.all([
-      collections.payments().find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
-      collections.payments().countDocuments(filter),
-    ]);
-    res.json({ success: true, data: data.map(shapePayment), meta: pageMeta(total, page, limit) });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 module.exports = { ordersRouter: router, paymentsRouter, stripeWebhook };
