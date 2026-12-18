@@ -1,6 +1,11 @@
 const express = require("express");
 const { collections } = require("../config/db");
-const { verifyToken, optionalAuth, verifyAdmin, verifySeller } = require("../middleware/auth");
+const {
+  verifyToken,
+  optionalAuth,
+  verifyAdmin,
+  verifySeller,
+} = require("../middleware/auth");
 const {
   ApiError,
   idFilter,
@@ -25,12 +30,21 @@ const SORTS = {
 function buildMatch(query, { publicOnly = true } = {}) {
   const match = {};
   if (publicOnly) match.status = "approved";
-  if (query.category && query.category !== "all") match.category = query.category;
-  if (query.fileType && query.fileType !== "all") match.fileType = query.fileType;
+  if (query.category && query.category !== "all")
+    match.category = query.category;
+  if (query.fileType && query.fileType !== "all")
+    match.fileType = query.fileType;
   if (query.rating) match.ratingAvg = { $gte: Number(query.rating) || 0 };
   if (query.q) {
     const rx = new RegExp(escapeRegex(query.q.trim()), "i");
-    match.$or = [{ name: rx }, { description: rx }, { shortDescription: rx }, { tags: rx }, { sellerName: rx }, { category: rx }];
+    match.$or = [
+      { name: rx },
+      { description: rx },
+      { shortDescription: rx },
+      { tags: rx },
+      { sellerName: rx },
+      { category: rx },
+    ];
   }
   return match;
 }
@@ -48,7 +62,12 @@ async function listProducts(req, match, opts = {}) {
       $addFields: {
         effectivePrice: {
           $cond: [
-            { $and: [{ $gt: ["$discountPrice", 0] }, { $lt: ["$discountPrice", "$price"] }] },
+            {
+              $and: [
+                { $gt: ["$discountPrice", 0] },
+                { $lt: ["$discountPrice", "$price"] },
+              ],
+            },
             "$discountPrice",
             "$price",
           ],
@@ -56,7 +75,8 @@ async function listProducts(req, match, opts = {}) {
       },
     },
   ];
-  if (Object.keys(priceMatch).length) pipeline.push({ $match: { effectivePrice: priceMatch } });
+  if (Object.keys(priceMatch).length)
+    pipeline.push({ $match: { effectivePrice: priceMatch } });
   pipeline.push({
     $facet: {
       data: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
@@ -66,9 +86,11 @@ async function listProducts(req, match, opts = {}) {
 
   const [result] = await collections.products().aggregate(pipeline).toArray();
   const total = result.total[0]?.count || 0;
-  return { data: result.data.map((p) => publicProduct(p, opts)), meta: pageMeta(total, page, limit) };
+  return {
+    data: result.data.map((p) => publicProduct(p, opts)),
+    meta: pageMeta(total, page, limit),
+  };
 }
-
 
 router.get("/", async (req, res, next) => {
   try {
@@ -124,7 +146,6 @@ router.get("/recent", async (req, res, next) => {
   }
 });
 
-
 router.get("/creators", async (req, res, next) => {
   try {
     const limit = Math.min(12, parseInt(req.query.limit, 10) || 6);
@@ -156,7 +177,7 @@ router.get("/creators", async (req, res, next) => {
           productCount: c.productCount,
           totalSales: c.totalSales || 0,
         };
-      })
+      }),
     );
     res.json({ success: true, data: enriched });
   } catch (err) {
@@ -164,24 +185,26 @@ router.get("/creators", async (req, res, next) => {
   }
 });
 
-
 router.get("/mine/list", verifyToken, verifySeller, async (req, res, next) => {
   try {
     const match = { sellerId: req.user.id };
-    if (req.query.status && req.query.status !== "all") match.status = req.query.status;
+    if (req.query.status && req.query.status !== "all")
+      match.status = req.query.status;
     if (req.query.q) match.name = new RegExp(escapeRegex(req.query.q), "i");
-    const { data, meta } = await listProducts(req, match, { includeFileKey: true });
+    const { data, meta } = await listProducts(req, match, {
+      includeFileKey: true,
+    });
     res.json({ success: true, data, meta });
   } catch (err) {
     next(err);
   }
 });
 
-
 router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const match = buildMatch(req.query, { publicOnly: false });
-    if (req.query.status && req.query.status !== "all") match.status = req.query.status;
+    if (req.query.status && req.query.status !== "all")
+      match.status = req.query.status;
     const { data, meta } = await listProducts(req, match);
     res.json({ success: true, data, meta });
   } catch (err) {
@@ -191,7 +214,9 @@ router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
 
 router.get("/:id", optionalAuth, async (req, res, next) => {
   try {
-    const product = await collections.products().findOne(idFilter(req.params.id));
+    const product = await collections
+      .products()
+      .findOne(idFilter(req.params.id));
     if (!product) throw new ApiError(404, "Product not found.");
     const isOwner = req.user && String(product.sellerId) === req.user.id;
     const isAdmin = req.user && req.user.role === "admin";
@@ -200,13 +225,19 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
     }
     const related = await collections
       .products()
-      .find({ status: "approved", category: product.category, _id: { $ne: product._id } })
+      .find({
+        status: "approved",
+        category: product.category,
+        _id: { $ne: product._id },
+      })
       .sort({ totalSales: -1 })
       .limit(4)
       .toArray();
     res.json({
       success: true,
-      data: publicProduct(product, { includeFileKey: Boolean(isOwner || isAdmin) }),
+      data: publicProduct(product, {
+        includeFileKey: Boolean(isOwner || isAdmin),
+      }),
       related: related.map(publicProduct),
     });
   } catch (err) {
@@ -214,7 +245,22 @@ router.get("/:id", optionalAuth, async (req, res, next) => {
   }
 });
 
-const ALLOWED_FILE_TYPES = ["ZIP", "PDF", "FIG", "PSD", "AI", "SKETCH", "XD", "EPUB", "MP4", "PNG", "SVG", "DOCX", "PPTX", "OTHER"];
+const ALLOWED_FILE_TYPES = [
+  "ZIP",
+  "PDF",
+  "FIG",
+  "PSD",
+  "AI",
+  "SKETCH",
+  "XD",
+  "EPUB",
+  "MP4",
+  "PNG",
+  "SVG",
+  "DOCX",
+  "PPTX",
+  "OTHER",
+];
 
 function validateProductBody(body) {
   requireFields(body, [
@@ -232,11 +278,17 @@ function validateProductBody(body) {
   if (!(price > 0)) throw new ApiError(400, "Price must be greater than 0.");
   const discountPrice = body.discountPrice ? Number(body.discountPrice) : 0;
   if (discountPrice < 0 || (discountPrice > 0 && discountPrice >= price)) {
-    throw new ApiError(400, "Discount price must be lower than the regular price.");
+    throw new ApiError(
+      400,
+      "Discount price must be lower than the regular price.",
+    );
   }
   const fileType = String(body.fileType).toUpperCase();
   if (!ALLOWED_FILE_TYPES.includes(fileType)) {
-    throw new ApiError(400, `File type must be one of: ${ALLOWED_FILE_TYPES.join(", ")}`);
+    throw new ApiError(
+      400,
+      `File type must be one of: ${ALLOWED_FILE_TYPES.join(", ")}`,
+    );
   }
   return { price, discountPrice, fileType };
 }
@@ -252,7 +304,7 @@ function productFields(body, validated) {
     previewImages: Array.isArray(body.previewImages)
       ? body.previewImages.filter(Boolean).map(String)
       : [],
-   
+
     fileKey: String(body.fileKey).trim(),
     price: validated.price,
     discountPrice: validated.discountPrice,
@@ -267,7 +319,6 @@ function productFields(body, validated) {
     updatedAt: new Date(),
   };
 }
-
 
 router.post("/", verifyToken, verifySeller, async (req, res, next) => {
   try {
@@ -300,12 +351,21 @@ router.post("/", verifyToken, verifySeller, async (req, res, next) => {
   }
 });
 
-const IMPORTANT_FIELDS = ["name", "category", "description", "thumbnail", "fileKey", "price", "fileType"];
-
+const IMPORTANT_FIELDS = [
+  "name",
+  "category",
+  "description",
+  "thumbnail",
+  "fileKey",
+  "price",
+  "fileType",
+];
 
 router.put("/:id", verifyToken, verifySeller, async (req, res, next) => {
   try {
-    const product = await collections.products().findOne(idFilter(req.params.id));
+    const product = await collections
+      .products()
+      .findOne(idFilter(req.params.id));
     if (!product) throw new ApiError(404, "Product not found.");
     const isOwner = String(product.sellerId) === req.user.id;
     if (!isOwner && req.user.role !== "admin") {
@@ -316,7 +376,7 @@ router.put("/:id", verifyToken, verifySeller, async (req, res, next) => {
     const fields = productFields(merged, validated);
 
     const importantChanged = IMPORTANT_FIELDS.some(
-      (f) => String(req.body[f] ?? product[f]) !== String(product[f])
+      (f) => String(req.body[f] ?? product[f]) !== String(product[f]),
     );
     if (
       isOwner &&
@@ -327,45 +387,70 @@ router.put("/:id", verifyToken, verifySeller, async (req, res, next) => {
       fields.status = "pending";
       fields.rejectionReason = "";
     }
-    await collections.products().updateOne(idFilter(req.params.id), { $set: fields });
-    const updated = await collections.products().findOne(idFilter(req.params.id));
-    res.json({ success: true, message: "Product updated.", data: publicProduct(updated) });
+    await collections
+      .products()
+      .updateOne(idFilter(req.params.id), { $set: fields });
+    const updated = await collections
+      .products()
+      .findOne(idFilter(req.params.id));
+    res.json({
+      success: true,
+      message: "Product updated.",
+      data: publicProduct(updated),
+    });
   } catch (err) {
     next(err);
   }
 });
 
-router.patch("/:id/archive", verifyToken, verifySeller, async (req, res, next) => {
-  try {
-    const product = await collections.products().findOne(idFilter(req.params.id));
-    if (!product) throw new ApiError(404, "Product not found.");
-    if (String(product.sellerId) !== req.user.id && req.user.role !== "admin") {
-      throw new ApiError(403, "You can only archive your own products.");
+router.patch(
+  "/:id/archive",
+  verifyToken,
+  verifySeller,
+  async (req, res, next) => {
+    try {
+      const product = await collections
+        .products()
+        .findOne(idFilter(req.params.id));
+      if (!product) throw new ApiError(404, "Product not found.");
+      if (
+        String(product.sellerId) !== req.user.id &&
+        req.user.role !== "admin"
+      ) {
+        throw new ApiError(403, "You can only archive your own products.");
+      }
+      await collections
+        .products()
+        .updateOne(idFilter(req.params.id), {
+          $set: { status: "archived", updatedAt: new Date() },
+        });
+      res.json({ success: true, message: "Product archived." });
+    } catch (err) {
+      next(err);
     }
-    await collections
-      .products()
-      .updateOne(idFilter(req.params.id), { $set: { status: "archived", updatedAt: new Date() } });
-    res.json({ success: true, message: "Product archived." });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
 
 router.delete("/:id", verifyToken, verifySeller, async (req, res, next) => {
   try {
-    const product = await collections.products().findOne(idFilter(req.params.id));
+    const product = await collections
+      .products()
+      .findOne(idFilter(req.params.id));
     if (!product) throw new ApiError(404, "Product not found.");
     if (String(product.sellerId) !== req.user.id && req.user.role !== "admin") {
       throw new ApiError(403, "You can only delete your own products.");
     }
-   
+
     if ((product.totalSales || 0) > 0) {
       await collections
         .products()
-        .updateOne(idFilter(req.params.id), { $set: { status: "archived", updatedAt: new Date() } });
+        .updateOne(idFilter(req.params.id), {
+          $set: { status: "archived", updatedAt: new Date() },
+        });
       return res.json({
         success: true,
-        message: "This product has sales, so it was archived instead of deleted.",
+        message:
+          "This product has sales, so it was archived instead of deleted.",
       });
     }
     await collections.products().deleteOne(idFilter(req.params.id));
@@ -375,31 +460,52 @@ router.delete("/:id", verifyToken, verifySeller, async (req, res, next) => {
   }
 });
 
+router.patch(
+  "/:id/approve",
+  verifyToken,
+  verifyAdmin,
+  async (req, res, next) => {
+    try {
+      const result = await collections
+        .products()
+        .updateOne(idFilter(req.params.id), {
+          $set: {
+            status: "approved",
+            rejectionReason: "",
+            updatedAt: new Date(),
+          },
+        });
+      if (!result.matchedCount) throw new ApiError(404, "Product not found.");
+      res.json({ success: true, message: "Product approved." });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
-router.patch("/:id/approve", verifyToken, verifyAdmin, async (req, res, next) => {
-  try {
-    const result = await collections.products().updateOne(idFilter(req.params.id), {
-      $set: { status: "approved", rejectionReason: "", updatedAt: new Date() },
-    });
-    if (!result.matchedCount) throw new ApiError(404, "Product not found.");
-    res.json({ success: true, message: "Product approved." });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.patch("/:id/reject", verifyToken, verifyAdmin, async (req, res, next) => {
-  try {
-    const reason = String(req.body.reason || "").trim();
-    if (!reason) throw new ApiError(400, "A rejection reason is required.");
-    const result = await collections.products().updateOne(idFilter(req.params.id), {
-      $set: { status: "rejected", rejectionReason: reason, updatedAt: new Date() },
-    });
-    if (!result.matchedCount) throw new ApiError(404, "Product not found.");
-    res.json({ success: true, message: "Product rejected." });
-  } catch (err) {
-    next(err);
-  }
-});
+router.patch(
+  "/:id/reject",
+  verifyToken,
+  verifyAdmin,
+  async (req, res, next) => {
+    try {
+      const reason = String(req.body.reason || "").trim();
+      if (!reason) throw new ApiError(400, "A rejection reason is required.");
+      const result = await collections
+        .products()
+        .updateOne(idFilter(req.params.id), {
+          $set: {
+            status: "rejected",
+            rejectionReason: reason,
+            updatedAt: new Date(),
+          },
+        });
+      if (!result.matchedCount) throw new ApiError(404, "Product not found.");
+      res.json({ success: true, message: "Product rejected." });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 module.exports = router;
