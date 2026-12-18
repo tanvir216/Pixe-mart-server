@@ -1,0 +1,59 @@
+# PixelMart — Server
+
+Express + MongoDB API for PixelMart, a multi-vendor digital product marketplace. It powers product discovery, role-based dashboards, Stripe payments, secure downloads and AI product recommendations for the Next.js client in the separate `pixelmart-client` repository.
+
+- **Live API URL:** _add your deployed server URL here_
+- **Client repository:** _add your client GitHub URL here_
+
+## Key Features
+
+- Modular Express architecture (`config`, `middleware`, `routes`, `utils`)
+- Server-side search, category/price/rating/file-type filtering, sorting and pagination (MongoDB aggregation with `$facet`)
+- Role-based access control with reusable `verifyToken`, `verifyAdmin`, `verifySeller`, `verifyBuyer` middleware and ownership checks on every protected route
+- Better Auth JWT verification: the client sends a short-lived JWT issued by Better Auth; this server verifies it against the client's JWKS (`CLIENT_URL/api/auth/jwks`) with `jose`, then loads the user fresh from MongoDB so role/blocked status can never be forged by the client. Better Auth session tokens are also accepted via the shared `session` collection.
+- Stripe Checkout created and verified on the backend (success-page verification + webhook); orders are never marked paid without gateway verification
+- Secure downloads: the private product file key is never exposed publicly and is released only to buyers with a paid order
+- Seller sales/earnings with 10% platform commission / 90% seller earnings
+- Admin moderation: users (role change, block/unblock), seller applications, products (approve/reject with reason/archive/delete), orders, payments, reviews
+- AI product recommendations through an OpenAI-compatible API, with graceful fallback ranking
+- Atomic payment confirmation (success page + webhook can never double-count a sale); failed payments are logged for admin auditing
+- MongoDB aggregation pipelines for all dashboard statistics and charts, plus indexes on frequently queried fields
+
+## Collections
+
+Six domain collections: `products`, `categories`, `orders`, `payments`, `reviews`, `sellerApplications` — plus Better Auth's own `user`, `session`, `account`, `verification` (and `jwks`). The wishlist is an embedded array on the user document, keeping the six-collection design unchanged.
+
+## Tech Stack
+
+Node.js · Express · MongoDB (native driver) · Stripe · jose (JWKS verification) · dotenv · CORS
+
+## npm Packages Used
+
+`express`, `mongodb`, `stripe`, `jose`, `cors`, `dotenv`
+
+## Environment Variables
+
+Copy `.env.example` to `.env` and fill in:
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Server port (default `5000`) |
+| `MONGODB_URI` / `DB_NAME` | MongoDB connection (same database as the client) |
+| `CLIENT_URL` | Deployed client URL (CORS, JWKS, Stripe redirects) |
+| `STRIPE_SECRET_KEY` | Stripe test secret key |
+| `STRIPE_WEBHOOK_SECRET` | Optional Stripe webhook signing secret |
+| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | AI recommendation provider |
+
+## Run Locally
+
+```bash
+npm install
+cp .env.example .env   # then fill in the values
+npm run dev            # http://localhost:5000
+```
+
+Health check: `GET /api/health`
+
+## Deploy
+
+Deploy on Render/Railway (`npm start`) or Vercel (included `api/index.js` + `vercel.json`). Set all environment variables, with `CLIENT_URL` set to the deployed client origin so CORS and JWKS verification work in production. In Stripe, add a webhook endpoint pointing to `<server-url>/api/orders/webhook` for `checkout.session.completed` (optional — the success page also verifies payment).
