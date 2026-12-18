@@ -1,7 +1,12 @@
 const express = require("express");
 const { collections } = require("../config/db");
 const { verifyToken, verifyAdmin } = require("../middleware/auth");
-const { ApiError, idFilter, slugify, requireFields } = require("../utils/helpers");
+const {
+  ApiError,
+  idFilter,
+  slugify,
+  requireFields,
+} = require("../utils/helpers");
 
 const router = express.Router();
 
@@ -13,7 +18,7 @@ router.get("/", async (req, res, next) => {
       .find(filter)
       .sort({ name: 1 })
       .toArray();
-  
+
     const counts = await collections
       .products()
       .aggregate([
@@ -53,7 +58,10 @@ router.post("/", verifyToken, verifyAdmin, async (req, res, next) => {
       data: { ...category, _id: String(result.insertedId) },
     });
   } catch (err) {
-    if (err.code === 11000) return next(new ApiError(400, "A category with this name already exists."));
+    if (err.code === 11000)
+      return next(
+        new ApiError(400, "A category with this name already exists."),
+      );
     next(err);
   }
 });
@@ -65,10 +73,15 @@ router.put("/:id", verifyToken, verifyAdmin, async (req, res, next) => {
       fields.name = String(req.body.name).trim();
       fields.slug = slugify(req.body.name);
     }
-    if (req.body.description !== undefined) fields.description = String(req.body.description).trim();
-    if (req.body.image !== undefined) fields.image = String(req.body.image).trim();
-    if (req.body.isActive !== undefined) fields.isActive = Boolean(req.body.isActive);
-    const result = await collections.categories().updateOne(idFilter(req.params.id), { $set: fields });
+    if (req.body.description !== undefined)
+      fields.description = String(req.body.description).trim();
+    if (req.body.image !== undefined)
+      fields.image = String(req.body.image).trim();
+    if (req.body.isActive !== undefined)
+      fields.isActive = Boolean(req.body.isActive);
+    const result = await collections
+      .categories()
+      .updateOne(idFilter(req.params.id), { $set: fields });
     if (!result.matchedCount) throw new ApiError(404, "Category not found.");
     res.json({ success: true, message: "Category updated." });
   } catch (err) {
@@ -78,7 +91,9 @@ router.put("/:id", verifyToken, verifyAdmin, async (req, res, next) => {
 
 router.delete("/:id", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
-    const result = await collections.categories().deleteOne(idFilter(req.params.id));
+    const result = await collections
+      .categories()
+      .deleteOne(idFilter(req.params.id));
     if (!result.deletedCount) throw new ApiError(404, "Category not found.");
     res.json({ success: true, message: "Category deleted." });
   } catch (err) {
