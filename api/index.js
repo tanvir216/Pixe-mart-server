@@ -1,12 +1,12 @@
 const app = require("../src/app");
-const { connectDB, ensureIndexes } = require("../src/config/db");
+const { connectDB } = require("../src/config/db");
 
 let ready = null;
 
 module.exports = async (req, res) => {
   try {
     if (!ready) {
-      ready = connectDB().then(() => ensureIndexes());
+      ready = connectDB();
     }
     await ready;
   } catch (err) {
