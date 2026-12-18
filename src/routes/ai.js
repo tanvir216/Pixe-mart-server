@@ -4,14 +4,17 @@ const { ApiError, publicProduct, escapeRegex } = require("../utils/helpers");
 
 const router = express.Router();
 
-
 router.post("/recommend", async (req, res, next) => {
   try {
     const query = String(req.body.query || "").trim();
-    if (!query) throw new ApiError(400, "Tell us what kind of digital product you are looking for.");
-    if (query.length > 500) throw new ApiError(400, "Please keep your request under 500 characters.");
+    if (!query)
+      throw new ApiError(
+        400,
+        "Tell us what kind of digital product you are looking for.",
+      );
+    if (query.length > 500)
+      throw new ApiError(400, "Please keep your request under 500 characters.");
 
-    // Candidate pool from real marketplace data.
     const words = query
       .toLowerCase()
       .split(/[^a-z0-9]+/)
@@ -23,7 +26,13 @@ router.post("/recommend", async (req, res, next) => {
         .products()
         .find({
           status: "approved",
-          $or: [{ name: rx }, { description: rx }, { shortDescription: rx }, { tags: rx }, { category: rx }],
+          $or: [
+            { name: rx },
+            { description: rx },
+            { shortDescription: rx },
+            { tags: rx },
+            { category: rx },
+          ],
         })
         .sort({ totalSales: -1, ratingAvg: -1 })
         .limit(30)
@@ -41,7 +50,12 @@ router.post("/recommend", async (req, res, next) => {
     }
     candidates = candidates.slice(0, 30);
     if (!candidates.length) {
-      return res.json({ success: true, data: [], source: "empty", message: "No products are available yet." });
+      return res.json({
+        success: true,
+        data: [],
+        source: "empty",
+        message: "No products are available yet.",
+      });
     }
 
     const fallback = () =>
@@ -56,12 +70,15 @@ router.post("/recommend", async (req, res, next) => {
         success: true,
         data: fallback(),
         source: "smart-ranking",
-        message: "AI key not configured on the server; showing best matches from marketplace data.",
+        message:
+          "AI key not configured on the server; showing best matches from marketplace data.",
       });
     }
 
     try {
-      const baseUrl = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+      const baseUrl = (
+        process.env.AI_BASE_URL || "https://api.openai.com/v1"
+      ).replace(/\/$/, "");
       const model = process.env.AI_MODEL || "gpt-4o-mini";
       const catalog = candidates.map((p) => ({
         id: String(p._id),
@@ -91,7 +108,7 @@ router.post("/recommend", async (req, res, next) => {
             {
               role: "system",
               content:
-                "You are PixelMart's product recommendation assistant. Choose up to 6 products from the catalog that best match the user's request. Reply with JSON only: {\"recommendations\":[{\"id\":\"product id\",\"reason\":\"one short sentence\"}]}. Only use ids from the catalog.",
+                'You are PixelMart\'s product recommendation assistant. Choose up to 6 products from the catalog that best match the user\'s request. Reply with JSON only: {"recommendations":[{"id":"product id","reason":"one short sentence"}]}. Only use ids from the catalog.',
             },
             {
               role: "user",
@@ -102,11 +119,14 @@ router.post("/recommend", async (req, res, next) => {
       });
       clearTimeout(timeout);
 
-      if (!response.ok) throw new Error(`AI provider responded ${response.status}`);
+      if (!response.ok)
+        throw new Error(`AI provider responded ${response.status}`);
       const payload = await response.json();
       const content = payload.choices?.[0]?.message?.content || "{}";
       const parsed = JSON.parse(content);
-      const picks = Array.isArray(parsed.recommendations) ? parsed.recommendations : [];
+      const picks = Array.isArray(parsed.recommendations)
+        ? parsed.recommendations
+        : [];
       const byId = new Map(candidates.map((p) => [String(p._id), p]));
       const data = picks
         .filter((pick) => byId.has(String(pick.id)))
@@ -116,7 +136,8 @@ router.post("/recommend", async (req, res, next) => {
           reason: String(pick.reason || "Recommended for your request."),
         }));
 
-      if (!data.length) throw new Error("AI returned no usable recommendations");
+      if (!data.length)
+        throw new Error("AI returned no usable recommendations");
       return res.json({ success: true, data, source: "ai" });
     } catch (aiErr) {
       console.error("AI recommendation failed, using fallback:", aiErr.message);
@@ -124,7 +145,8 @@ router.post("/recommend", async (req, res, next) => {
         success: true,
         data: fallback(),
         source: "smart-ranking",
-        message: "The AI service is busy right now; showing best matches from marketplace data.",
+        message:
+          "The AI service is busy right now; showing best matches from marketplace data.",
       });
     }
   } catch (err) {
