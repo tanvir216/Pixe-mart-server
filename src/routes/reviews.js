@@ -49,7 +49,6 @@ async function hasPurchased(buyerId, productId) {
   return Boolean(order);
 }
 
-
 router.get("/featured", async (req, res, next) => {
   try {
     const limit = Math.min(12, parseInt(req.query.limit, 10) || 6);
@@ -92,7 +91,6 @@ router.get("/product/:productId", async (req, res, next) => {
   }
 });
 
-// Buyer: my reviews.
 router.get("/mine", verifyToken, async (req, res, next) => {
   try {
     const reviews = await collections
@@ -106,7 +104,6 @@ router.get("/mine", verifyToken, async (req, res, next) => {
   }
 });
 
-// Seller: reviews on own products (read-only), filter by product/rating.
 router.get("/seller", verifyToken, verifySeller, async (req, res, next) => {
   try {
     const ownProducts = await collections
@@ -128,7 +125,6 @@ router.get("/seller", verifyToken, verifySeller, async (req, res, next) => {
   }
 });
 
-// Admin: all reviews.
 router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const { page, limit, skip } = pagination(req);
@@ -155,7 +151,6 @@ router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   }
 });
 
-// Create: verified purchasers only, one per product, never own product.
 router.post("/", verifyToken, async (req, res, next) => {
   try {
     requireFields(req.body, ["productId", "rating", "comment"]);
