@@ -1,9 +1,10 @@
 const { collections } = require("../config/db");
 const { ApiError, idFilter, toObjectId } = require("../utils/helpers");
 
-
 function authBase() {
-  const first = (process.env.CLIENT_URL || "http://localhost:3000").split(",")[0].trim();
+  const first = (process.env.CLIENT_URL || "http://localhost:3000")
+    .split(",")[0]
+    .trim();
   return first.replace(/\/$/, "");
 }
 
@@ -45,7 +46,9 @@ async function userFromSessionToken(token) {
   const oid = toObjectId(uid);
   return collections
     .users()
-    .findOne(oid ? { $or: [{ _id: oid }, { _id: String(uid) }] } : { _id: uid });
+    .findOne(
+      oid ? { $or: [{ _id: oid }, { _id: String(uid) }] } : { _id: uid },
+    );
 }
 
 async function resolveUser(req) {
@@ -59,7 +62,6 @@ async function resolveUser(req) {
       user = await userFromJwt(token);
     } catch (err) {
       if (err instanceof ApiError) throw err;
-      // Not a verifiable JWT — fall through to the session-token lookup.
     }
   }
   if (!user) user = await userFromSessionToken(token);
@@ -82,7 +84,10 @@ async function verifyToken(req, res, next) {
     if (!user) return next(new ApiError(401, "Unauthorized. Please log in."));
     if (user.status === "blocked") {
       return next(
-        new ApiError(403, "Your account has been blocked by the admin. Please contact support.")
+        new ApiError(
+          403,
+          "Your account has been blocked by the admin. Please contact support.",
+        ),
       );
     }
     req.user = user;
@@ -92,7 +97,6 @@ async function verifyToken(req, res, next) {
   }
 }
 
-// Attaches req.user when a valid token is present, but never blocks guests.
 async function optionalAuth(req, res, next) {
   try {
     const user = await resolveUser(req);
@@ -105,9 +109,15 @@ async function optionalAuth(req, res, next) {
 
 function verifyRole(...roles) {
   return (req, res, next) => {
-    if (!req.user) return next(new ApiError(401, "Unauthorized. Please log in."));
+    if (!req.user)
+      return next(new ApiError(401, "Unauthorized. Please log in."));
     if (!roles.includes(req.user.role)) {
-      return next(new ApiError(403, `Forbidden. This action requires role: ${roles.join(" or ")}.`));
+      return next(
+        new ApiError(
+          403,
+          `Forbidden. This action requires role: ${roles.join(" or ")}.`,
+        ),
+      );
     }
     next();
   };
@@ -117,4 +127,11 @@ const verifyAdmin = verifyRole("admin");
 const verifySeller = verifyRole("seller", "admin");
 const verifyBuyer = verifyRole("buyer", "admin");
 
-module.exports = { verifyToken, optionalAuth, verifyRole, verifyAdmin, verifySeller, verifyBuyer };
+module.exports = {
+  verifyToken,
+  optionalAuth,
+  verifyRole,
+  verifyAdmin,
+  verifySeller,
+  verifyBuyer,
+};
