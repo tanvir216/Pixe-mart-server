@@ -35,14 +35,14 @@ Node.js · Express · MongoDB (native driver) · Stripe · jose (JWKS verificati
 
 Copy `.env.example` to `.env` and fill in:
 
-| Variable | Purpose |
-| --- | --- |
-| `PORT` | Server port (default `5000`) |
-| `MONGODB_URI` / `DB_NAME` | MongoDB connection (same database as the client) |
-| `CLIENT_URL` | Deployed client URL (CORS, JWKS, Stripe redirects) |
-| `STRIPE_SECRET_KEY` | Stripe test secret key |
-| `STRIPE_WEBHOOK_SECRET` | Optional Stripe webhook signing secret |
-| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | AI recommendation provider |
+| Variable                                  | Purpose                                            |
+| ----------------------------------------- | -------------------------------------------------- |
+| `PORT`                                    | Server port (default `5000`)                       |
+| `MONGODB_URI` / `DB_NAME`                 | MongoDB connection (same database as the client)   |
+| `CLIENT_URL`                              | Deployed client URL (CORS, JWKS, Stripe redirects) |
+| `STRIPE_SECRET_KEY`                       | Stripe test secret key                             |
+| `STRIPE_WEBHOOK_SECRET`                   | Optional Stripe webhook signing secret             |
+| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | AI recommendation provider                         |
 
 ## Run Locally
 
