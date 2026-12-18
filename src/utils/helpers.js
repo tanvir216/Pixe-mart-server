@@ -11,20 +11,29 @@ function toObjectId(id) {
   return ObjectId.isValid(id) ? new ObjectId(id) : null;
 }
 
-// Match a document whose _id may be stored as ObjectId or string.
 function idFilter(id) {
   const oid = toObjectId(id);
-  return oid ? { $or: [{ _id: oid }, { _id: String(id) }] } : { _id: String(id) };
+  return oid
+    ? { $or: [{ _id: oid }, { _id: String(id) }] }
+    : { _id: String(id) };
 }
 
 function pagination(req, defaultLimit = 12) {
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || defaultLimit));
+  const limit = Math.min(
+    60,
+    Math.max(1, parseInt(req.query.limit, 10) || defaultLimit),
+  );
   return { page, limit, skip: (page - 1) * limit };
 }
 
 function pageMeta(total, page, limit) {
-  return { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
+  return {
+    total,
+    page,
+    limit,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
+  };
 }
 
 function slugify(text) {
@@ -41,8 +50,6 @@ function effectivePrice(product) {
   return discount > 0 && discount < price ? discount : price;
 }
 
-// Public product shape: never expose the private digital file key,
-// except to the owning seller / admin who need it to edit the product.
 function publicProduct(product, { includeFileKey = false } = {}) {
   if (!product) return null;
   const { fileKey, ...rest } = product;
@@ -81,7 +88,10 @@ function escapeRegex(text) {
 
 function requireFields(body, fields) {
   const missing = fields.filter(
-    (f) => body[f] === undefined || body[f] === null || String(body[f]).trim() === ""
+    (f) =>
+      body[f] === undefined ||
+      body[f] === null ||
+      String(body[f]).trim() === "",
   );
   if (missing.length) {
     throw new ApiError(400, `Missing required field(s): ${missing.join(", ")}`);
