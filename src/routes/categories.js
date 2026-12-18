@@ -13,7 +13,7 @@ router.get("/", async (req, res, next) => {
       .find(filter)
       .sort({ name: 1 })
       .toArray();
-    // Attach live approved-product counts for the UI.
+  
     const counts = await collections
       .products()
       .aggregate([
