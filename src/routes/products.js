@@ -69,7 +69,7 @@ async function listProducts(req, match, opts = {}) {
   return { data: result.data.map((p) => publicProduct(p, opts)), meta: pageMeta(total, page, limit) };
 }
 
-// Public list: search + filter + sort + pagination, all on the backend.
+
 router.get("/", async (req, res, next) => {
   try {
     const { data, meta } = await listProducts(req, buildMatch(req.query));
@@ -124,7 +124,7 @@ router.get("/recent", async (req, res, next) => {
   }
 });
 
-// Featured creators: sellers ranked by approved product count.
+
 router.get("/creators", async (req, res, next) => {
   try {
     const limit = Math.min(12, parseInt(req.query.limit, 10) || 6);
@@ -164,7 +164,7 @@ router.get("/creators", async (req, res, next) => {
   }
 });
 
-// Seller: own products (any status), paginated.
+
 router.get("/mine/list", verifyToken, verifySeller, async (req, res, next) => {
   try {
     const match = { sellerId: req.user.id };
@@ -177,7 +177,7 @@ router.get("/mine/list", verifyToken, verifySeller, async (req, res, next) => {
   }
 });
 
-// Admin: all products, paginated.
+
 router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const match = buildMatch(req.query, { publicOnly: false });
@@ -252,8 +252,7 @@ function productFields(body, validated) {
     previewImages: Array.isArray(body.previewImages)
       ? body.previewImages.filter(Boolean).map(String)
       : [],
-    // Private: only a storage key / private URL is kept in MongoDB and it is
-    // never returned by public endpoints.
+   
     fileKey: String(body.fileKey).trim(),
     price: validated.price,
     discountPrice: validated.discountPrice,
@@ -269,7 +268,7 @@ function productFields(body, validated) {
   };
 }
 
-// Seller: submit a new product (always starts as Pending).
+
 router.post("/", verifyToken, verifySeller, async (req, res, next) => {
   try {
     const validated = validateProductBody(req.body);
@@ -303,7 +302,7 @@ router.post("/", verifyToken, verifySeller, async (req, res, next) => {
 
 const IMPORTANT_FIELDS = ["name", "category", "description", "thumbnail", "fileKey", "price", "fileType"];
 
-// Seller (own) or Admin: update. Important seller edits go back to Pending.
+
 router.put("/:id", verifyToken, verifySeller, async (req, res, next) => {
   try {
     const product = await collections.products().findOne(idFilter(req.params.id));
@@ -359,8 +358,7 @@ router.delete("/:id", verifyToken, verifySeller, async (req, res, next) => {
     if (String(product.sellerId) !== req.user.id && req.user.role !== "admin") {
       throw new ApiError(403, "You can only delete your own products.");
     }
-    // Products that already have sales are archived instead, so buyers who
-    // paid keep access to their downloads.
+   
     if ((product.totalSales || 0) > 0) {
       await collections
         .products()
@@ -377,7 +375,7 @@ router.delete("/:id", verifyToken, verifySeller, async (req, res, next) => {
   }
 });
 
-// Admin moderation.
+
 router.patch("/:id/approve", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
     const result = await collections.products().updateOne(idFilter(req.params.id), {
