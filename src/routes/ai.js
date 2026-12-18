@@ -4,14 +4,7 @@ const { ApiError, publicProduct, escapeRegex } = require("../utils/helpers");
 
 const router = express.Router();
 
-/**
- * AI-powered product recommendation.
- * The AI API is called from this Express backend only — the API key stays
- * in server environment variables and is never sent to the browser.
- * If the AI key is missing or the provider errors, a keyword + popularity
- * ranking over real marketplace data is returned instead, so the feature
- * degrades gracefully instead of breaking the page.
- */
+
 router.post("/recommend", async (req, res, next) => {
   try {
     const query = String(req.body.query || "").trim();
