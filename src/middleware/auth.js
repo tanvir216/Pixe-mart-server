@@ -1,27 +1,7 @@
 const { collections } = require("../config/db");
 const { ApiError, idFilter, toObjectId } = require("../utils/helpers");
 
-/**
- * How Better Auth authentication is verified by this Express backend
- * -----------------------------------------------------------------
- * The Next.js client runs Better Auth (MongoDB adapter + JWT plugin).
- * After login the client asks Better Auth for a short-lived JWT
- * (GET /api/auth/token) and sends it to this API as
- * "Authorization: Bearer <jwt>".
- *
- * verifyToken verifies that JWT against the client's public JWKS
- * (CLIENT_URL/api/auth/jwks) using `jose`. If the value is not a JWT,
- * it is treated as a Better Auth session token and looked up in the
- * shared MongoDB `session` collection (expiry checked).
- *
- * In both cases the user is then re-loaded from MongoDB, so role and
- * blocked status always come from the database — never from anything
- * the client sends. verifyAdmin / verifySeller / verifyBuyer are
- * reusable role middlewares built on top of verifyToken.
- */
 
-// CLIENT_URL may hold several comma-separated origins (for CORS); Better Auth
-// lives on the first one.
 function authBase() {
   const first = (process.env.CLIENT_URL || "http://localhost:3000").split(",")[0].trim();
   return first.replace(/\/$/, "");
