@@ -4,7 +4,25 @@ const { ApiError, publicProduct, escapeRegex } = require("../utils/helpers");
 
 const router = express.Router();
 
-router.post("/recommend", async (req, res, next) => {
+const rateBuckets = new Map();
+function aiRateLimit(req, res, next) {
+  const ip = req.ip || req.headers["x-forwarded-for"] || "unknown";
+  const now = Date.now();
+  const bucket = (rateBuckets.get(ip) || []).filter((t) => now - t < 60000);
+  if (bucket.length >= 20) {
+    return next(
+      new ApiError(
+        429,
+        "Too many AI requests. Please wait a minute and try again.",
+      ),
+    );
+  }
+  bucket.push(now);
+  rateBuckets.set(ip, bucket);
+  next();
+}
+
+router.post("/recommend", aiRateLimit, async (req, res, next) => {
   try {
     const query = String(req.body.query || "").trim();
     if (!query)
@@ -92,7 +110,7 @@ router.post("/recommend", async (req, res, next) => {
       }));
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 20000);
+      const timeout = setTimeout(() => controller.abort(), 10000);
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
         headers: {
