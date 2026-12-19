@@ -308,18 +308,16 @@ router.post("/:id/cancel", verifyToken, async (req, res, next) => {
       throw new ApiError(403, "This order does not belong to you.");
     }
     if (order.status === "pending") {
-      await collections
-        .orders()
-        .updateOne(
-          { ...idFilter(order._id), status: "pending" },
-          {
-            $set: {
-              status: "cancelled",
-              paymentStatus: "unpaid",
-              updatedAt: new Date(),
-            },
+      await collections.orders().updateOne(
+        { ...idFilter(order._id), status: "pending" },
+        {
+          $set: {
+            status: "cancelled",
+            paymentStatus: "unpaid",
+            updatedAt: new Date(),
           },
-        );
+        },
+      );
     }
     res.json({ success: true, message: "Order cancelled." });
   } catch (err) {
@@ -364,9 +362,16 @@ router.get("/admin/all", verifyToken, verifyAdmin, async (req, res, next) => {
         { buyerName: rx },
         { transactionId: rx },
       ];
-      const { toObjectId } = require("../utils/helpers");
-      const oid = toObjectId(req.query.q.trim());
-      if (oid) filter.$or.push({ _id: oid });
+      // Partial Order ID search too, not only the exact full ID.
+      filter.$or.push({
+        $expr: {
+          $regexMatch: {
+            input: { $toString: "$_id" },
+            regex: escapeRegex(req.query.q.trim()),
+            options: "i",
+          },
+        },
+      });
     }
     const [data, total] = await Promise.all([
       collections
@@ -398,6 +403,23 @@ router.get("/:id", verifyToken, async (req, res, next) => {
     );
     if (!isBuyer && !isSellerInOrder && req.user.role !== "admin") {
       throw new ApiError(403, "You do not have access to this order.");
+    }
+    if (isSellerInOrder && !isBuyer && req.user.role !== "admin") {
+      const {
+        buyerEmail,
+        buyerId,
+        transactionId,
+        stripeSessionId,
+        downloads,
+        ...rest
+      } = shapeOrder(order);
+      return res.json({
+        success: true,
+        data: {
+          ...rest,
+          items: order.items.filter((i) => String(i.sellerId) === req.user.id),
+        },
+      });
     }
     res.json({ success: true, data: shapeOrder(order) });
   } catch (err) {
