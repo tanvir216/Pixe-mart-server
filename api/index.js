@@ -1,12 +1,19 @@
 const app = require("../src/app");
-const { connectDB } = require("../src/config/db");
+const { connectDB, ensureIndexes } = require("../src/config/db");
 
 let ready = null;
 
 module.exports = async (req, res) => {
   try {
     if (!ready) {
-      ready = connectDB();
+      ready = (async () => {
+        await connectDB();
+        try {
+          await ensureIndexes();
+        } catch (indexErr) {
+          console.error("ensureIndexes failed:", indexErr.message);
+        }
+      })();
     }
     await ready;
   } catch (err) {
