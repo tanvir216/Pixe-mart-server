@@ -3,7 +3,7 @@ const { collections } = require("../config/db");
 const { verifyToken, verifyAdmin, verifySeller } = require("../middleware/auth");
 
 const router = express.Router();
-const COMMISSION_RATE = 0.1; 
+const COMMISSION_RATE = 0.1; // platform keeps 10%, seller earns 90%
 
 function lastSixMonths() {
   const months = [];
@@ -74,7 +74,7 @@ router.get("/buyer", verifyToken, async (req, res, next) => {
   }
 });
 
-
+// ---------------- Seller overview / sales / earnings ----------------
 async function sellerSalesItems(sellerId) {
   const orders = await collections
     .orders()
@@ -226,62 +226,28 @@ router.get("/seller/earnings", verifyToken, verifySeller, async (req, res, next)
 // ---------------- Admin overview ----------------
 router.get("/admin", verifyToken, verifyAdmin, async (req, res, next) => {
   try {
-    const [userStats] = await collections
-      .users()
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            totalUsers: { $sum: 1 },
-            totalSellers: { $sum: { $cond: [{ $eq: ["$role", "seller"] }, 1, 0] } },
-            totalBuyers: { $sum: { $cond: [{ $eq: ["$role", "buyer"] }, 1, 0] } },
-            blocked: { $sum: { $cond: [{ $eq: ["$status", "blocked"] }, 1, 0] } },
-          },
-        },
-      ])
-      .toArray();
-
-    const [productStats] = await collections
-      .products()
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            totalProducts: { $sum: 1 },
-            pendingApprovals: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
-            approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
-          },
-        },
-      ])
-      .toArray();
-
-    const [orderStats] = await collections
-      .orders()
-      .aggregate([
-        { $match: { status: "paid" } },
-        { $group: { _id: null, totalOrders: { $sum: 1 }, grossRevenue: { $sum: "$total" } } },
-      ])
-      .toArray();
-    const totalOrdersAll = await collections.orders().countDocuments({});
-    const pendingSellerApplications = await collections
-      .sellerApplications()
-      .countDocuments({ status: "pending" });
-
-  
     const months = lastSixMonths();
-    const monthlyOrders = await collections
-      .orders()
-      .aggregate([
-        { $match: { status: "paid" } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
-            revenue: { $sum: "$total" },
-            sales: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray();
+    const [
+      [userStats],
+      [productStats],
+      [orderStats],
+      totalOrdersAll,
+      pendingSellerApplications,
+      monthlyOrders,
+      monthlyUsers,
+      categoryDistribution,
+      recentOrders,
+    ] = await Promise.all([
+      collections.users().aggregate([{ $group: { _id: null, totalUsers: { $sum: 1 }, totalSellers: { $sum: { $cond: [{ $eq: ["$role", "seller"] }, 1, 0] } }, totalBuyers: { $sum: { $cond: [{ $eq: ["$role", "buyer"] }, 1, 0] } }, blocked: { $sum: { $cond: [{ $eq: ["$status", "blocked"] }, 1, 0] } } } }]).toArray(),
+      collections.products().aggregate([{ $group: { _id: null, totalProducts: { $sum: 1 }, pendingApprovals: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } }, approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } } } }]).toArray(),
+      collections.orders().aggregate([{ $match: { status: "paid" } }, { $group: { _id: null, totalOrders: { $sum: 1 }, grossRevenue: { $sum: "$total" } } }]).toArray(),
+      collections.orders().countDocuments({}),
+      collections.sellerApplications().countDocuments({ status: "pending" }),
+      collections.orders().aggregate([{ $match: { status: "paid" } }, { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, revenue: { $sum: "$total" }, sales: { $sum: 1 } } }]).toArray(),
+      collections.users().aggregate([{ $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, users: { $sum: 1 } } }]).toArray(),
+      collections.products().aggregate([{ $match: { status: "approved" } }, { $group: { _id: "$category", value: { $sum: 1 } } }, { $sort: { value: -1 } }]).toArray(),
+      collections.orders().find({}).sort({ createdAt: -1 }).limit(5).toArray(),
+    ]);
     for (const row of monthlyOrders) {
       const bucket = months.find((m) => m.key === row._id);
       if (bucket) {
@@ -289,37 +255,10 @@ router.get("/admin", verifyToken, verifyAdmin, async (req, res, next) => {
         bucket.sales = row.sales;
       }
     }
-    const monthlyUsers = await collections
-      .users()
-      .aggregate([
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
-            users: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray();
     for (const row of monthlyUsers) {
       const bucket = months.find((m) => m.key === row._id);
       if (bucket) bucket.users = row.users;
     }
-
-    const categoryDistribution = await collections
-      .products()
-      .aggregate([
-        { $match: { status: "approved" } },
-        { $group: { _id: "$category", value: { $sum: 1 } } },
-        { $sort: { value: -1 } },
-      ])
-      .toArray();
-
-    const recentOrders = await collections
-      .orders()
-      .find({})
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .toArray();
 
     res.json({
       success: true,
