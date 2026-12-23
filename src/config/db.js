@@ -32,6 +32,8 @@ const collections = {
   payments: () => getDB().collection("payments"),
   reviews: () => getDB().collection("reviews"),
   sellerApplications: () => getDB().collection("sellerApplications"),
+  coupons: () => getDB().collection("coupons"),
+  questions: () => getDB().collection("questions"),
 };
 
 async function ensureIndexes() {
@@ -54,6 +56,8 @@ async function ensureIndexes() {
     c.sellerApplications().createIndex({ userId: 1 }, { unique: true }),
     c.sellerApplications().createIndex({ status: 1, createdAt: -1 }),
     c.categories().createIndex({ slug: 1 }, { unique: true }),
+    c.coupons().createIndex({ code: 1 }, { unique: true }),
+    c.questions().createIndex({ productId: 1, createdAt: -1 }),
 
     c.users().createIndex({ role: 1, status: 1 }),
   ]);

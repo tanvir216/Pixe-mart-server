@@ -18,11 +18,13 @@ Express + MongoDB API for PixelMart, a multi-vendor digital product marketplace.
 - Seller sales/earnings with 10% platform commission / 90% seller earnings
 - Admin moderation: users (role change, block/unblock), seller applications, products (approve/reject with reason/archive/delete), orders, payments, reviews
 - AI product recommendations through Groq's OpenAI-compatible API (`AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` env), with graceful fallback ranking
+- Admin-managed discount coupons (percent/fixed, validated and priced server-side at checkout), flash sales with countdown pricing, and product Q&A answered by sellers/admins
+- Optional order confirmation emails through Resend (`RESEND_API_KEY` / `EMAIL_FROM` env), skipped silently when unconfigured
 - MongoDB aggregation pipelines for all dashboard statistics and charts, plus indexes on frequently queried fields
 
 ## Collections
 
-Six domain collections: `products`, `categories`, `orders`, `payments`, `reviews`, `sellerApplications` — plus Better Auth's own `user`, `session`, `account`, `verification` (and `jwks`). The wishlist is an embedded array on the user document, keeping the six-collection design unchanged.
+Domain collections: `products`, `categories`, `orders`, `payments`, `reviews`, `sellerApplications`, `coupons`, `questions` — plus Better Auth's own `user`, `session`, `account`, `verification` (and `jwks`). The wishlist is an embedded array on the user document.
 
 ## Tech Stack
 
@@ -44,6 +46,8 @@ Copy `.env.example` to `.env` and fill in:
 | `STRIPE_SECRET_KEY`                       | Stripe test secret key                             |
 | `STRIPE_WEBHOOK_SECRET`                   | Optional Stripe webhook signing secret             |
 | `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | AI recommendation provider                         |
+| `RESEND_API_KEY`                          | Optional Resend API key for order confirmation emails (emails are skipped when unset) |
+| `EMAIL_FROM`                              | Optional sender for order emails (default `PixelMart <onboarding@resend.dev>`) |
 
 ## Run Locally
 

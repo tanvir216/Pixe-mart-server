@@ -1,6 +1,7 @@
 const express = require("express");
 const { collections } = require("../config/db");
 const { verifyToken, verifyAdmin, verifySeller } = require("../middleware/auth");
+const { effectivePrice } = require("../utils/helpers");
 
 const router = express.Router();
 const COMMISSION_RATE = 0.1; // platform keeps 10%, seller earns 90%
@@ -23,7 +24,13 @@ function lastSixMonths() {
 }
 
 function shapeOrder(o) {
-  return { ...o, _id: String(o._id), buyerId: String(o.buyerId) };
+  return {
+    ...o,
+    _id: String(o._id),
+    buyerId: String(o.buyerId),
+    couponCode: o.couponCode || null,
+    couponDiscount: Number(o.couponDiscount) || 0,
+  };
 }
 
 // ---------------- Buyer overview ----------------
@@ -171,6 +178,9 @@ router.get("/seller", verifyToken, verifySeller, async (req, res, next) => {
           thumbnail: p.thumbnail,
           price: p.price,
           discountPrice: p.discountPrice,
+          flashPrice: p.flashPrice ?? null,
+          flashEndsAt: p.flashEndsAt || null,
+          effectivePrice: effectivePrice(p),
           totalSales: p.totalSales || 0,
           ratingAvg: p.ratingAvg || 0,
           status: p.status,

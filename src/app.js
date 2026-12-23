@@ -7,6 +7,8 @@ const usersRouter = require("./routes/users");
 const sellersRouter = require("./routes/sellers");
 const dashboardRouter = require("./routes/dashboard");
 const aiRouter = require("./routes/ai");
+const couponsRouter = require("./routes/coupons");
+const questionsRouter = require("./routes/questions");
 const {
   ordersRouter,
   paymentsRouter,
@@ -64,6 +66,8 @@ app.use("/api/orders", ordersRouter);
 app.use("/api/payments", paymentsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/ai", aiRouter);
+app.use("/api/coupons", couponsRouter);
+app.use("/api/questions", questionsRouter);
 
 app.use(notFound);
 app.use(errorHandler);

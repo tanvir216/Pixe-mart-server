@@ -64,12 +64,24 @@ async function listProducts(req, match, opts = {}) {
           $cond: [
             {
               $and: [
-                { $gt: ["$discountPrice", 0] },
-                { $lt: ["$discountPrice", "$price"] },
+                { $gt: ["$flashPrice", 0] },
+                { $lt: ["$flashPrice", "$price"] },
+                { $gt: ["$flashEndsAt", new Date()] },
               ],
             },
-            "$discountPrice",
-            "$price",
+            "$flashPrice",
+            {
+              $cond: [
+                {
+                  $and: [
+                    { $gt: ["$discountPrice", 0] },
+                    { $lt: ["$discountPrice", "$price"] },
+                  ],
+                },
+                "$discountPrice",
+                "$price",
+              ],
+            },
           ],
         },
       },
@@ -108,6 +120,26 @@ router.get("/featured", async (req, res, next) => {
       .products()
       .find({ status: "approved" })
       .sort({ ratingAvg: -1, totalSales: -1, createdAt: -1 })
+      .limit(limit)
+      .toArray();
+    res.json({ success: true, data: products.map(publicProduct) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/flash-sale", async (req, res, next) => {
+  try {
+    const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24));
+    const products = await collections
+      .products()
+      .find({
+        status: "approved",
+        flashPrice: { $gt: 0 },
+        flashEndsAt: { $gt: new Date() },
+        $expr: { $lt: ["$flashPrice", "$price"] },
+      })
+      .sort({ flashEndsAt: 1 })
       .limit(limit)
       .toArray();
     res.json({ success: true, data: products.map(publicProduct) });
@@ -335,6 +367,8 @@ router.post("/", verifyToken, verifySeller, async (req, res, next) => {
       sellerEmail: req.user.email,
       status: "pending",
       rejectionReason: "",
+      flashPrice: null,
+      flashEndsAt: null,
       totalSales: 0,
       ratingAvg: 0,
       ratingCount: 0,
@@ -502,6 +536,82 @@ router.patch(
         });
       if (!result.matchedCount) throw new ApiError(404, "Product not found.");
       res.json({ success: true, message: "Product rejected." });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.patch(
+  "/:id/flash",
+  verifyToken,
+  verifyAdmin,
+  async (req, res, next) => {
+    try {
+      const product = await collections
+        .products()
+        .findOne(idFilter(req.params.id));
+      if (!product) throw new ApiError(404, "Product not found.");
+
+      const { flashPrice, flashEndsAt } = req.body || {};
+      const clearing =
+        flashPrice === null || flashPrice === 0 || flashPrice === "";
+      if (flashPrice === undefined && flashEndsAt === undefined) {
+        throw new ApiError(
+          400,
+          "Provide flashPrice and flashEndsAt, or set flashPrice to 0 to clear the flash sale.",
+        );
+      }
+
+      let fields;
+      if (clearing || (flashPrice === undefined && flashEndsAt === null)) {
+        fields = { flashPrice: null, flashEndsAt: null, updatedAt: new Date() };
+      } else {
+        const price = Number(product.price) || 0;
+        const parsedFlashPrice = Number(flashPrice);
+        if (!Number.isFinite(parsedFlashPrice) || parsedFlashPrice <= 0) {
+          throw new ApiError(400, "Flash price must be greater than 0.");
+        }
+        if (parsedFlashPrice >= price) {
+          throw new ApiError(
+            400,
+            "Flash price must be lower than the regular price.",
+          );
+        }
+        if (!flashEndsAt) {
+          throw new ApiError(400, "Flash sale end time is required.");
+        }
+        const endsAt = new Date(flashEndsAt);
+        if (Number.isNaN(endsAt.getTime())) {
+          throw new ApiError(400, "Flash sale end time is not a valid date.");
+        }
+        if (endsAt <= new Date()) {
+          throw new ApiError(
+            400,
+            "Flash sale end time must be in the future.",
+          );
+        }
+        fields = {
+          flashPrice: Math.round(parsedFlashPrice * 100) / 100,
+          flashEndsAt: endsAt,
+          updatedAt: new Date(),
+        };
+      }
+
+      await collections
+        .products()
+        .updateOne(idFilter(req.params.id), { $set: fields });
+      const updated = await collections
+        .products()
+        .findOne(idFilter(req.params.id));
+      res.json({
+        success: true,
+        message:
+          fields.flashPrice === null
+            ? "Flash sale cleared."
+            : "Flash sale updated.",
+        data: publicProduct(updated),
+      });
     } catch (err) {
       next(err);
     }

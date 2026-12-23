@@ -10,6 +10,12 @@ const {
   effectivePrice,
   escapeRegex,
 } = require("../utils/helpers");
+const {
+  applyCoupon,
+  normalizeCouponCode,
+  round2,
+} = require("../utils/coupons");
+const { sendOrderPaidEmail } = require("../utils/email");
 
 const router = express.Router();
 const paymentsRouter = express.Router();
@@ -21,7 +27,69 @@ function getStripe() {
 }
 
 function shapeOrder(order) {
-  return { ...order, _id: String(order._id), buyerId: String(order.buyerId) };
+  return {
+    ...order,
+    _id: String(order._id),
+    buyerId: String(order.buyerId),
+    couponCode: order.couponCode || null,
+    couponDiscount: Number(order.couponDiscount) || 0,
+  };
+}
+
+function buildStripeLineItems(items, total, couponCode, couponDiscount) {
+  const totalCents = Math.round(total * 100);
+  if (couponCode && couponDiscount > 0) {
+    return [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: totalCents,
+          product_data: {
+            name: `PixelMart order (${items.length} item${items.length === 1 ? "" : "s"}) — coupon ${couponCode} applied`,
+            images: items[0]?.thumbnail ? [items[0].thumbnail] : [],
+          },
+        },
+      },
+    ];
+  }
+  const lineItems = items.map((item) => ({
+    quantity: 1,
+    price_data: {
+      currency: "usd",
+      unit_amount: Math.round(item.price * 100),
+      product_data: {
+        name: item.name,
+        images: item.thumbnail ? [item.thumbnail] : [],
+      },
+    },
+  }));
+  const lineCents = lineItems.reduce(
+    (sum, item) => sum + item.price_data.unit_amount,
+    0,
+  );
+  const diff = totalCents - lineCents;
+  if (diff !== 0 && lineItems.length) {
+    const last = lineItems[lineItems.length - 1];
+    if (last.price_data.unit_amount + diff >= 0) {
+      last.price_data.unit_amount += diff;
+    } else {
+      return [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: totalCents,
+            product_data: {
+              name: `PixelMart order (${items.length} item${items.length === 1 ? "" : "s"})`,
+              images: items[0]?.thumbnail ? [items[0].thumbnail] : [],
+            },
+          },
+        },
+      ];
+    }
+  }
+  return lineItems;
 }
 
 function shapePayment(p) {
@@ -86,7 +154,25 @@ async function markOrderPaid(order, session) {
     ),
   );
 
-  return collections.orders().findOne(idFilter(order._id));
+  // Coupon usage is counted at paid time. This block only runs for the
+  // caller that won the atomic status claim above, so it happens once
+  // even if verify-payment and the webhook race each other.
+  if (claimed.couponCode) {
+    try {
+      await collections
+        .coupons()
+        .updateOne(
+          { code: claimed.couponCode },
+          { $inc: { usedCount: 1 } },
+        );
+    } catch (err) {
+      console.error("Coupon usage increment failed:", err.message);
+    }
+  }
+
+  const paidOrder = await collections.orders().findOne(idFilter(order._id));
+  sendOrderPaidEmail(paidOrder).catch(() => {});
+  return paidOrder;
 }
 
 async function recordUnsuccessfulPayment(order, session, status) {
@@ -166,22 +252,46 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
       category: p.category,
       sellerId: String(p.sellerId),
       sellerName: p.sellerName,
-      regularPrice: Number(p.price),
-      price: effectivePrice(p),
+      regularPrice: round2(p.price),
+      price: round2(effectivePrice(p)),
       quantity: 1,
     }));
-    const subtotal = items.reduce((sum, i) => sum + i.regularPrice, 0);
-    const total = items.reduce((sum, i) => sum + i.price, 0);
-    const discount = Math.round((subtotal - total) * 100) / 100;
+    const subtotal = round2(
+      items.reduce((sum, i) => sum + i.regularPrice, 0),
+    );
+    const payableBeforeCoupon = round2(
+      items.reduce((sum, i) => sum + i.price, 0),
+    );
+
+    // The coupon is validated and priced entirely on the server, against
+    // the payable amount after product/flash discounts. An invalid coupon
+    // throws here, before any order is created.
+    const couponCode = normalizeCouponCode(req.body.couponCode) || null;
+    let couponDiscount = 0;
+    let total = payableBeforeCoupon;
+    if (couponCode) {
+      const applied = await applyCoupon(couponCode, payableBeforeCoupon);
+      couponDiscount = applied.discount;
+      total = applied.total;
+    }
+    if (total > 0 && total < 0.5) {
+      throw new ApiError(
+        400,
+        "The order total is below Stripe's $0.50 minimum charge. Please add another product or use a smaller coupon.",
+      );
+    }
+    const discount = round2(subtotal - total);
 
     const order = {
       buyerId: req.user.id,
       buyerName: req.user.name,
       buyerEmail: req.user.email,
       items,
-      subtotal: Math.round(subtotal * 100) / 100,
+      subtotal,
       discount,
-      total: Math.round(total * 100) / 100,
+      couponCode,
+      couponDiscount,
+      total,
       status: "pending",
       paymentStatus: "unpaid",
       gateway: "Stripe",
@@ -199,17 +309,12 @@ router.post("/checkout", verifyToken, async (req, res, next) => {
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       customer_email: req.user.email,
-      line_items: items.map((item) => ({
-        quantity: 1,
-        price_data: {
-          currency: "usd",
-          unit_amount: Math.round(item.price * 100),
-          product_data: {
-            name: item.name,
-            images: item.thumbnail ? [item.thumbnail] : [],
-          },
-        },
-      })),
+      line_items: buildStripeLineItems(
+        items,
+        total,
+        couponCode,
+        couponDiscount,
+      ),
       metadata: { orderId, buyerId: req.user.id },
       success_url: `${clientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${clientUrl}/payment/cancelled?order_id=${orderId}`,
@@ -245,7 +350,11 @@ router.post("/verify-payment", verifyToken, async (req, res, next) => {
       throw new ApiError(403, "This order does not belong to you.");
     }
 
-    if (session.payment_status !== "paid") {
+    const isPaid =
+      session.payment_status === "paid" ||
+      (session.payment_status === "no_payment_required" &&
+        Number(order.total) === 0);
+    if (!isPaid) {
       if (order.status !== "paid") {
         await collections.orders().updateOne(idFilter(orderId), {
           $set: {
@@ -288,9 +397,14 @@ async function stripeWebhook(req, res) {
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       const orderId = session.metadata?.orderId;
-      if (orderId && session.payment_status === "paid") {
+      if (orderId) {
         const order = await collections.orders().findOne(idFilter(orderId));
-        if (order) await markOrderPaid(order, session);
+        const isPaid =
+          session.payment_status === "paid" ||
+          (session.payment_status === "no_payment_required" &&
+            order &&
+            Number(order.total) === 0);
+        if (order && isPaid) await markOrderPaid(order, session);
       }
     }
     res.json({ received: true });

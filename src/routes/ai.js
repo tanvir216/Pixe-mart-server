@@ -1,6 +1,11 @@
 const express = require("express");
 const { collections } = require("../config/db");
-const { ApiError, publicProduct, escapeRegex } = require("../utils/helpers");
+const {
+  ApiError,
+  publicProduct,
+  escapeRegex,
+  effectivePrice,
+} = require("../utils/helpers");
 
 const router = express.Router();
 
@@ -102,7 +107,7 @@ router.post("/recommend", aiRateLimit, async (req, res, next) => {
         id: String(p._id),
         name: p.name,
         category: p.category,
-        price: p.discountPrice > 0 ? p.discountPrice : p.price,
+        price: effectivePrice(p),
         rating: p.ratingAvg || 0,
         sales: p.totalSales || 0,
         tags: p.tags || [],
