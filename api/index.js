@@ -1,19 +1,13 @@
+// Vercel serverless entry. Locally / on Render use `npm start` (src/server.js).
 const app = require("../src/app");
-const { connectDB, ensureIndexes } = require("../src/config/db");
+const { connectDB } = require("../src/config/db");
 
 let ready = null;
 
 module.exports = async (req, res) => {
   try {
     if (!ready) {
-      ready = (async () => {
-        await connectDB();
-        try {
-          await ensureIndexes();
-        } catch (indexErr) {
-          console.error("ensureIndexes failed:", indexErr.message);
-        }
-      })();
+      ready = connectDB();
     }
     await ready;
   } catch (err) {
